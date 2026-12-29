@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartAttend — Online Meeting & Lecture Attendance System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+    }
+    .shadow-soft {
+      box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+    }
+    .pulse-dot {
+      animation: pulseDot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col antialiased">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 truncate" data-i18n="appName">SmartAttend</span>
+            <span id="live-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              <span class="relative flex h-2 w-2">
+                <span class="pulse-dot absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span>
+                <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              </span>
+              <span id="live-status-text" data-i18n="statusLive">LIVE</span>
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 truncate hidden sm:block" data-i18n="appSubtitle">Online Meeting & Lecture Attendance System</p>
+        </div>
+      </div>
+
+      <!-- Right Controls: Bilingual Toggle + User Session -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en-btn" onclick="window.setLanguage('en')"
+            class="px-2.5 py-1 rounded-md text-xs font-semibold transition-all bg-white text-indigo-700 shadow-sm">
+            EN
+          </button>
+          <button type="button" id="lang-mr-btn" onclick="window.setLanguage('mr')"
+            class="px-2.5 py-1 rounded-md text-xs font-semibold transition-all text-slate-600 hover:text-slate-900">
+            मराठी
+          </button>
+        </div>
+
+        <div id="header-user-area" class="hidden items-center gap-2 pl-2 border-l border-slate-200">
+          <span id="header-role-badge" class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-indigo-600 text-white">HOST</span>
+          <span id="header-user-email" class="hidden md:inline text-xs font-medium text-slate-600 max-w-[180px] truncate"></span>
+          <button type="button" onclick="window.handleLogout()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 border border-slate-200 transition">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            <span data-i18n="btnLogout">Logout</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+    <!-- ==========================================
+         1. INSTITUTIONAL SIGN-IN VIEW
+    =========================================== -->
+    <section id="view-login" class="max-w-xl mx-auto">
+      <div class="bg-white rounded-3xl border border-slate-200 shadow-soft p-6 sm:p-8">
+        <div class="text-center mb-6">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="key-round" class="w-6 h-6"></i>
+          </div>
+          <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight" data-i18n="loginTitle">Institutional Sign In</h1>
+          <p class="text-sm text-slate-500 mt-1" data-i18n="loginSubtitle">Sign in as Host / Faculty / HR, Student, or Employee.</p>
+          <div class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+            <span data-i18n="allowedDomainsBadge">Allowed: @bmit.ac.in • @college.edu • @company.com</span>
+          </div>
+        </div>
+
+        <!-- 3-Role Selector -->
+        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-5">
+          <button type="button" id="login-role-host" onclick="window.selectLoginRole('host')"
+            class="py-2.5 px-2 rounded-lg text-xs font-bold transition-all bg-indigo-600 text-white shadow-sm flex items-center justify-center gap-1.5">
+            <i data-lucide="presentation" class="w-3.5 h-3.5"></i>
+            <span data-i18n="roleHostShort">Host / HR</span>
+          </button>
+          <button type="button" id="login-role-student" onclick="window.selectLoginRole('student')"
+            class="py-2.5 px-2 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5">
+            <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
+            <span data-i18n="roleStudent">Student</span>
+          </button>
+          <button type="button" id="login-role-employee" onclick="window.selectLoginRole('employee')"
+            class="py-2.5 px-2 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5">
+            <i data-lucide="briefcase" class="w-3.5 h-3.5"></i>
+            <span data-i18n="roleEmployee">Employee</span>
+          </button>
+        </div>
+
+        <!-- Sign-in Form -->
+        <form id="login-form" onsubmit="window.handleEmailLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1" data-i18n="labelFullName">Full Name</label>
+            <input id="login-name" type="text" required placeholder="e.g. Prof. Kulkarni / Aarav Patil"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div id="login-participant-fields" class="hidden grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label id="login-code-label" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Roll ID / PRN</label>
+              <input id="login-roll" type="text" placeholder="e.g. CS2026-042"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label id="login-unit-label" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Branch / Year / Div</label>
+              <input id="login-unit" type="text" placeholder="e.g. T.Y. Mechanical"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1" data-i18n="labelEmail">Institutional Email</label>
+            <input id="login-email" type="email" required placeholder="name@bmit.ac.in or name@company.com"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <button type="submit"
+            class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition active:scale-[0.99] flex items-center justify-center gap-2">
+            <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
+            <span data-i18n="btnSignIn">Verify Domain & Sign In</span>
+          </button>
+        </form>
+
+        <!-- 1-Click Demo Buttons -->
+        <div class="mt-6 pt-5 border-t border-slate-100">
+          <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider text-center mb-2.5" data-i18n="quickDemoTitle">
+            1-Click Demo Access
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" onclick="window.quickDemoLogin('host')"
+              class="px-3 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-xs font-semibold text-slate-700 hover:text-indigo-700 transition flex items-center justify-center gap-1.5">
+              <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+              <span data-i18n="demoHostBtn">Demo Host</span>
+            </button>
+            <button type="button" onclick="window.quickDemoLogin('student')"
+              class="px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition flex items-center justify-center gap-1.5">
+              <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
+              <span data-i18n="demoStudentBtn">Demo Student</span>
+            </button>
+            <button type="button" onclick="window.quickDemoLogin('employee')"
+              class="px-3 py-2 rounded-xl bg-slate-50 hover:bg-violet-50 border border-slate-200 hover:border-violet-300 text-xs font-semibold text-slate-700 hover:text-violet-700 transition flex items-center justify-center gap-1.5">
+              <i data-lucide="briefcase" class="w-3.5 h-3.5"></i>
+              <span data-i18n="demoEmployeeBtn">Demo Employee</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 text-center mt-3" data-i18n="deviceFingerprintHint">
+            Anti-proxy: Browser device fingerprint is checked across sessions.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         2. HOST / FACULTY / HR DASHBOARD
+    =========================================== -->
+    <section id="view-host" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Session Settings -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-soft p-5 sm:p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="settings-2" class="w-4 h-4 text-indigo-600"></i>
+                <span data-i18n="sessionSetupTitle">Session Settings</span>
+              </h2>
+              <span id="host-session-timer" class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                00:00:00
+              </span>
+            </div>
+
+            <div class="space-y-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1" data-i18n="subjectLabel">
+                  Lecture / Meeting Title
+                </label>
+                <input id="session-name-input" type="text"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1" data-i18n="plannedMinsLabel">
+                    Duration (Min)
+                  </label>
+                  <input id="planned-mins-input" type="number" min="5" max="300" value="60"
+                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1" data-i18n="thresholdLabel">
+                    Min. Threshold (%)
+                  </label>
+                  <input id="threshold-input" type="number" min="10" max="100" value="75"
+                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-5 pt-4 border-t border-slate-100 flex items-center gap-2.5">
+            <button type="button" onclick="window.saveSessionConfig()"
+              class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-[0.99]">
+              <span data-i18n="btnSaveSession">Save Session</span>
+            </button>
+            <button type="button" onclick="window.toggleSessionLive()"
+              class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 text-xs sm:text-sm font-semibold transition">
+              <span data-i18n="btnEndSession">Toggle Live</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Rotating 6-Digit PIN + QR Code -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-soft p-5 sm:p-6 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="qr-code" class="w-4 h-4 text-indigo-600"></i>
+              <span data-i18n="rotatingTokenTitle">Dynamic QR & PIN</span>
+            </h2>
+            <button type="button" onclick="window.rotateToken(true)"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span data-i18n="btnRefresh">Rotate</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-4 my-auto py-2">
+            <div id="qrcode" class="p-2 rounded-xl bg-white border border-slate-200 shrink-0 flex items-center justify-center min-w-[116px] min-h-[116px]"></div>
+            <div class="min-w-0 flex-1">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400" data-i18n="currentPinLabel">Active 6-Digit PIN</p>
+              <div id="host-pin-display" class="text-3xl font-extrabold font-mono tracking-widest text-indigo-700 mt-0.5">000000</div>
+              <p class="text-[11px] text-slate-500 mt-1" data-i18n="antiProxyHint">Rotates every 30s to block proxy screenshots.</p>
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <div class="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1.5">
+              <span data-i18n="tokenExpiresIn">Expires in</span>
+              <span id="token-countdown-text" class="font-mono text-indigo-700">30s</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div id="token-progress-bar" class="h-full bg-indigo-600 transition-all duration-500" style="width: 100%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Attention Check -->
+        <div class="lg:col-span-3 bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl shadow-soft p-5 sm:p-6 flex flex-col justify-between">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-indigo-200 border border-white/15">
+              <i data-lucide="bell-ring" class="w-3 h-3"></i>
+              <span data-i18n="attentionBadge">Live Check</span>
+            </span>
+            <h2 class="text-lg font-bold mt-3" data-i18n="attentionTitle">Attention Check</h2>
+            <p class="text-xs text-slate-300 mt-1.5 leading-relaxed" data-i18n="attentionDesc">
+              Push an instant pop-up to all active students & employees and reset acknowledgments.
+            </p>
+          </div>
+
+          <div class="mt-5 space-y-3">
+            <button type="button" onclick="window.triggerAttentionCheck()"
+              class="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow-sm transition active:scale-[0.99] flex items-center justify-center gap-2">
+              <i data-lucide="zap" class="w-4 h-4"></i>
+              <span data-i18n="btnTriggerCheck">Trigger Check Now</span>
+            </button>
+            <div class="flex items-center justify-between text-xs text-slate-300 pt-2 border-t border-white/10">
+              <span><span data-i18n="checksSentLabel">Nonce:</span> <strong id="checks-sent-count" class="text-white font-mono">0</strong></span>
+              <span><span data-i18n="respondedCountLabel">Acked:</span> <strong id="checks-responded-count" class="text-emerald-300 font-mono">0 / 0</strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 sm:p-5">
+          <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider" data-i18n="statTotalPresent">Total Present</p>
+          <div class="flex items-end justify-between mt-2">
+            <span id="stat-total" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</span>
+            <span class="p-2 rounded-xl bg-indigo-50 text-indigo-600"><i data-lucide="users" class="w-5 h-5"></i></span>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 sm:p-5">
+          <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider" data-i18n="statBreakdown">Students vs Employees</p>
+          <div class="flex items-end justify-between mt-2">
+            <span id="stat-breakdown" class="text-xl sm:text-2xl font-extrabold text-sky-600">0 vs 0</span>
+            <span class="p-2 rounded-xl bg-sky-50 text-sky-600"><i data-lucide="layers" class="w-5 h-5"></i></span>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 sm:p-5">
+          <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider" data-i18n="statVerified">Present >= Threshold</p>
+          <div class="flex items-end justify-between mt-2">
+            <span id="stat-verified" class="text-2xl sm:text-3xl font-extrabold text-emerald-600">0</span>
+            <span class="p-2 rounded-xl bg-emerald-50 text-emerald-600"><i data-lucide="check-circle-2" class="w-5 h-5"></i></span>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 sm:p-5">
+          <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider" data-i18n="statProxyAlerts">Proxy Flags</p>
+          <div class="flex items-end justify-between mt-2">
+            <span id="stat-alerts" class="text-2xl sm:text-3xl font-extrabold text-rose-600">0</span>
+            <span class="p-2 rounded-xl bg-rose-50 text-rose-600"><i data-lucide="alert-triangle" class="w-5 h-5"></i></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attendance Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900" data-i18n="tableTitle">Live Attendance Log</h3>
+            <p class="text-xs text-slate-500" data-i18n="tableSubtitle">Filter by member type, status, or search ID/email</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative flex-1 sm:flex-none">
+              <input id="search-input" type="text" oninput="window.renderTable()" placeholder="Search name, ID, unit, email..."
+                class="w-full sm:w-52 pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            </div>
+
+            <select id="type-filter" onchange="window.renderTable()"
+              class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="all" data-i18n="filterAllTypes">All</option>
+              <option value="student" data-i18n="roleStudent">Student</option>
+              <option value="employee" data-i18n="roleEmployee">Employee</option>
+            </select>
+
+            <select id="status-filter" onchange="window.renderTable()"
+              class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <button type="button" onclick="window.openGithubModal()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs sm:text-sm font-semibold transition">
+              <i data-lucide="github" class="w-4 h-4"></i>
+              <span data-i18n="btnGithubGuide">GitHub</span>
+            </button>
+
+            <button type="button" onclick="window.openRosterModal()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition">
+              <i data-lucide="upload" class="w-4 h-4"></i>
+              <span data-i18n="btnImportRoster">Import CSV</span>
+            </button>
+
+            <button type="button" onclick="window.exportCSV()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span data-i18n="btnExportCsv">Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-left border-collapse min-w-[980px]">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <th class="px-5 py-3.5" data-i18n="colType">Type</th>
+                <th class="px-4 py-3.5" data-i18n="colRoll">ID</th>
+                <th class="px-4 py-3.5" data-i18n="colParticipant">Name & Email</th>
+                <th class="px-4 py-3.5" data-i18n="colUnit">Branch / Dept</th>
+                <th class="px-4 py-3.5" data-i18n="colDuration">Active Min / %</th>
+                <th class="px-4 py-3.5" data-i18n="colPinStatus">PIN</th>
+                <th class="px-4 py-3.5" data-i18n="colCheckin">Attention</th>
+                <th class="px-5 py-3.5 text-right" data-i18n="colProxy">Proxy Flag</th>
+              </tr>
+            </thead>
+            <tbody id="attendance-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         3. PARTICIPANT DASHBOARD (STUDENT / EMPLOYEE)
+    =========================================== -->
+    <section id="view-student" class="hidden max-w-2xl mx-auto space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-soft p-6">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-5 border-b border-slate-100">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 mb-2">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span data-i18n="studentConnected">Joined Session</span>
+              </span>
+              <span id="participant-type-pill" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                Student
+              </span>
+            </div>
+            <h2 id="student-session-title" class="text-xl font-extrabold text-slate-900">Lecture / Meeting</h2>
+            <p class="text-xs text-slate-500 mt-1">
+              <span data-i18n="labelHost">Host:</span> <strong id="student-session-host" class="text-slate-700">Host</strong>
+              <span id="participant-unit-display" class="text-slate-600 font-medium ml-1"></span>
+            </p>
+          </div>
+          <div class="text-left sm:text-right bg-slate-50 sm:bg-transparent p-3 sm:p-0 rounded-xl border sm:border-0 border-slate-200">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500" data-i18n="activeTimerLabel">Active Duration</p>
+            <div id="student-timer-display" class="text-2xl sm:text-3xl font-extrabold font-mono text-indigo-700">00:00:00</div>
+          </div>
+        </div>
+
+        <!-- Threshold Progress Bar -->
+        <div class="py-5 border-b border-slate-100">
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-600 mb-2">
+            <span data-i18n="progressLabel">Threshold Progress</span>
+            <span id="student-threshold-pct" class="font-mono text-indigo-700">0% / 75%</span>
+          </div>
+          <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
+            <div id="student-progress-bar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 4%;"></div>
+          </div>
+        </div>
+
+        <!-- PIN & QR Scan Verification -->
+        <div class="py-5 border-b border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 mb-1" data-i18n="verifyTitle">PIN & QR Verification</h3>
+          <p class="text-xs text-slate-500 mb-3" data-i18n="verifySubtitle">Enter the live 6-digit PIN from the Host screen or simulate a QR scan.</p>
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <input id="student-pin-input" type="text" maxlength="6" inputmode="numeric" placeholder="000000"
+              class="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-base font-mono font-bold tracking-[0.25em] text-center focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="window.verifyStudentPin()"
+              class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition">
+              <span data-i18n="btnVerifyPin">Verify PIN</span>
+            </button>
+            <button type="button" onclick="window.simulateQrScan()"
+              class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition inline-flex items-center justify-center gap-1.5">
+              <i data-lucide="scan-line" class="w-4 h-4"></i>
+              <span data-i18n="btnSimulateQr">Simulate QR Scan</span>
+            </button>
+          </div>
+          <p id="student-pin-feedback" class="text-xs font-semibold mt-2 text-slate-500"></p>
+        </div>
+
+        <!-- Personal Summary -->
+        <div class="pt-5">
+          <h3 class="text-sm font-bold text-slate-900 mb-3" data-i18n="personalSummaryTitle">Attendance Summary</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-[10px] font-bold uppercase text-slate-400" data-i18n="summaryJoined">Joined</p>
+              <p id="summary-joined-at" class="text-xs font-bold text-slate-800 mt-1">-</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-[10px] font-bold uppercase text-slate-400" data-i18n="summaryActive">Active</p>
+              <p id="summary-active-mins" class="text-xs font-bold text-slate-800 mt-1">0m</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-[10px] font-bold uppercase text-slate-400" data-i18n="summaryPin">PIN</p>
+              <p id="summary-pin-status" class="text-xs font-bold text-amber-600 mt-1">Pending</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-[10px] font-bold uppercase text-slate-400" data-i18n="summaryAttention">Attention</p>
+              <p id="summary-attention-status" class="text-xs font-bold text-slate-500 mt-1">Waiting</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Live Attention Check Pop-Up Modal -->
+  <div id="attention-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200 text-center">
+      <div class="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto mb-4">
+        <i data-lucide="bell-ring" class="w-7 h-7"></i>
+      </div>
+      <h3 class="text-xl font-extrabold text-slate-900" data-i18n="modalCheckTitle">Live Attention Check</h3>
+      <p class="text-sm text-slate-500 mt-2" data-i18n="modalCheckDesc">Tap below to confirm you are actively present.</p>
+      <div class="mt-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-mono font-bold">
+        <span>Elapsed:</span>
+        <span id="modal-response-timer">0.0s</span>
+      </div>
+      <button type="button" onclick="window.confirmAttentionCheck()"
+        class="mt-6 w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-sm transition active:scale-[0.99]"
+        data-i18n="btnConfirmPresent">
+        I'm Here
+      </button>
+    </div>
+  </div>
+
+  <!-- Bulk CSV Roster Import Modal -->
+  <div id="roster-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-slate-900" data-i18n="rosterModalTitle">Import CSV Roster</h3>
+        <button type="button" onclick="window.closeRosterModal()" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 mb-2" data-i18n="rosterModalDesc">
+        Format: member_type, code_id, name, email, unit
+      </p>
+      <button type="button" onclick="window.downloadSampleRosterCSV()"
+        class="mb-3 inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800">
+        <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+        <span data-i18n="btnSampleCsv">Download Sample CSV Template</span>
+      </button>
+      <textarea id="roster-csv-textarea" rows="5"
+        placeholder="student, CS2026-051, Omkar Shinde, omkar.s@bmit.ac.in, T.Y. Mechanical&#10;employee, EMP-209, Neha Kale, neha.k@company.com, Engineering"
+        class="w-full rounded-xl border border-slate-300 p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      <div class="mt-4 flex items-center justify-between gap-2">
+        <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+          <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
+          <span>Upload .CSV</span>
+          <input type="file" accept=".csv" class="hidden" onchange="window.handleRosterFile(event)" />
+        </label>
+        <button type="button" onclick="window.importRosterFromText()"
+          class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+          <span data-i18n="btnAddToRoster">Import Members</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GitHub Pages & README Helper Modal -->
+  <div id="github-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="github" class="w-5 h-5 text-slate-900"></i>
+          <h3 class="text-base font-bold text-slate-900" data-i18n="githubModalTitle">GitHub Pages Deployment (rohan3gadkari)</h3>
+        </div>
+        <button type="button" onclick="window.closeGithubModal()" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 mb-4" data-i18n="githubModalDesc">
+        Rename this file to index.html in your repository root and enable GitHub Pages from main / root.
+      </p>
+      <div class="space-y-3 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4">
+        <div class="font-mono">1. Repository URL: https://github.com/rohan3gadkari/smart-attendance</div>
+        <div class="font-mono">2. Live Pages URL: https://rohan3gadkari.github.io/smart-attendance/</div>
+        <div class="font-mono">3. File in root: index.html (copied from attendance_system.html)</div>
+      </div>
+      <div class="flex items-center justify-between mb-1.5">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">README.md</span>
+        <button type="button" onclick="window.copyReadmeTemplate()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span data-i18n="btnCopyReadme">Copy README</span>
+        </button>
+      </div>
+      <textarea id="github-readme-text" rows="8" readonly
+        class="w-full rounded-xl border border-slate-300 bg-slate-900 text-slate-100 p-3 text-xs font-mono focus:outline-none"></textarea>
+    </div>
+  </div>
+
+  <script>
+    // ==============================
+    // Bilingual Dictionary (EN / MR)
+    // ==============================
+    const i18n = {
+      en: {
+        appName: 'SmartAttend',
+        appSubtitle: 'Online Meeting & Lecture Attendance System',
+        statusLive: 'LIVE',
+        statusEnded: 'ENDED',
+        btnLogout: 'Logout',
+        loginTitle: 'Institutional Sign In',
+        loginSubtitle: 'Sign in as Host / Faculty / HR, Student, or Employee.',
+        allowedDomainsBadge: 'Allowed: @bmit.ac.in • @college.edu • @company.com',
+        roleHostShort: 'Host / HR',
+        roleStudent: 'Student',
+        roleEmployee: 'Employee',
+        labelFullName: 'Full Name',
+        labelRollNo: 'Roll ID / PRN',
+        labelEmpId: 'Employee ID',
+        labelBranchYear: 'Branch / Year / Division',
+        labelDepartment: 'Department / Team',
+        labelEmail: 'Institutional Email',
+        btnSignIn: 'Verify Domain & Sign In',
+        quickDemoTitle: '1-Click Demo Access',
+        demoHostBtn: 'Demo Host',
+        demoStudentBtn: 'Demo Student',
+        demoEmployeeBtn: 'Demo Employee',
+        deviceFingerprintHint: 'Anti-proxy: Browser device fingerprint is checked across sessions.',
+        sessionSetupTitle: 'Session Settings',
+        subjectLabel: 'Lecture / Meeting Title',
+        plannedMinsLabel: 'Duration (Min)',
+        thresholdLabel: 'Min. Threshold (%)',
+        btnSaveSession: 'Save Session',
+        btnEndSession: 'Toggle Live',
+        rotatingTokenTitle: 'Dynamic QR & PIN',
+        btnRefresh: 'Rotate',
+        currentPinLabel: 'Active 6-Digit PIN',
+        antiProxyHint: 'Rotates every 30s to block proxy screenshots.',
+        tokenExpiresIn: 'Expires in',
+        attentionBadge: 'Live Check',
+        attentionTitle: 'Attention Check',
+        attentionDesc: 'Push an instant pop-up to all active students & employees and reset acknowledgments.',
+        btnTriggerCheck: 'Trigger Check Now',
+        checksSentLabel: 'Nonce:',
+        respondedCountLabel: 'Acked:',
+        statTotalPresent: 'Total Present',
+        statBreakdown: 'Students vs Employees',
+        statVerified: 'Present >= Threshold',
+        statProxyAlerts: 'Proxy Flags',
+        tableTitle: 'Live Attendance Log',
+        tableSubtitle: 'Filter by member type, status, or search ID/email',
+        filterAllTypes: 'All',
+        filterAll: 'All Status',
+        filterVerified: 'Verified',
+        filterPending: 'Pending',
+        filterFlagged: 'Flagged',
+        btnImportRoster: 'Import CSV',
+        btnExportCsv: 'Export CSV',
+        colType: 'Type',
+        colRoll: 'ID',
+        colParticipant: 'Name & Email',
+        colUnit: 'Branch / Dept',
+        colDuration: 'Active Min / %',
+        colPinStatus: 'PIN',
+        colCheckin: 'Attention',
+        colProxy: 'Proxy Flag',
+        studentConnected: 'Joined Session',
+        labelHost: 'Host:',
+        activeTimerLabel: 'Active Duration',
+        progressLabel: 'Threshold Progress',
+        verifyTitle: 'PIN & QR Verification',
+        verifySubtitle: 'Enter the live 6-digit PIN from the Host screen or simulate a QR scan.',
+        btnVerifyPin: 'Verify PIN',
+        btnSimulateQr: 'Simulate QR Scan',
+        personalSummaryTitle: 'Attendance Summary',
+        summaryJoined: 'Joined',
+        summaryActive: 'Active',
+        summaryPin: 'PIN',
+        summaryAttention: 'Attention',
+        modalCheckTitle: 'Live Attention Check',
+        modalCheckDesc: 'Tap below to confirm you are actively present.',
+        btnConfirmPresent: "I'm Here",
+        rosterModalTitle: 'Import CSV Roster',
+        rosterModalDesc: 'Format: member_type, code_id, name, email, unit',
+        btnSampleCsv: 'Download Sample CSV Template',
+        btnAddToRoster: 'Import Members',
+        btnGithubGuide: 'GitHub',
+        githubModalTitle: 'GitHub Pages Deployment (rohan3gadkari)',
+        githubModalDesc: 'Rename this file to index.html in your repository root and enable GitHub Pages from main / root.',
+        btnCopyReadme: 'Copy README',
+        searchPlaceholder: 'Search name, ID, unit, email...'
+      },
+      mr: {
+        appName: 'स्मार्टअटेंड (SmartAttend)',
+        appSubtitle: 'ऑनलाइन मीटिंग व लेक्चर हजेरी प्रणाली',
+        statusLive: 'थेट सुरू',
+        statusEnded: 'सत्र समाप्त',
+        btnLogout: 'बाहेर पडा',
+        loginTitle: 'संस्थात्मक ईमेल लॉगिन',
+        loginSubtitle: 'होस्ट / HR, विद्यार्थी किंवा कर्मचारी म्हणून लॉगिन करा.',
+        allowedDomainsBadge: 'मान्यताप्राप्त: @bmit.ac.in • @college.edu • @company.com',
+        roleHostShort: 'होस्ट / HR',
+        roleStudent: 'विद्यार्थी',
+        roleEmployee: 'कर्मचारी',
+        labelFullName: 'पूर्ण नाव',
+        labelRollNo: 'रोल आयडी / PRN',
+        labelEmpId: 'कर्मचारी आयडी',
+        labelBranchYear: 'शाखा / वर्ष / तुकडी',
+        labelDepartment: 'विभाग / टीम',
+        labelEmail: 'संस्थात्मक ईमेल',
+        btnSignIn: 'डोमेन पडताळून लॉगिन करा',
+        quickDemoTitle: 'झटपट डेमो प्रवेश',
+        demoHostBtn: 'डेमो होस्ट',
+        demoStudentBtn: 'डेमो विद्यार्थी',
+        demoEmployeeBtn: 'डेमो कर्मचारी',
+        deviceFingerprintHint: 'प्रॉक्सी प्रतिबंध: प्रत्येक सत्रात ब्राउझर डिव्हाइस आयडी तपासला जातो.',
+        sessionSetupTitle: 'सत्र सेटिंग्ज',
+        subjectLabel: 'लेक्चर / मीटिंगचे नाव',
+        plannedMinsLabel: 'कालावधी (मिनिटे)',
+        thresholdLabel: 'किमान उपस्थिती (%)',
+        btnSaveSession: 'सत्र जतन करा',
+        btnEndSession: 'लाइव्ह बदला',
+        rotatingTokenTitle: 'डायनॅमिक QR व PIN',
+        btnRefresh: 'बदला',
+        currentPinLabel: 'सक्रिय ६-अंकी PIN',
+        antiProxyHint: 'स्क्रीनशॉट प्रॉक्सी टाळण्यासाठी दर ३० सेकंदांनी बदलतो.',
+        tokenExpiresIn: 'समाप्ती वेळ',
+        attentionBadge: 'थेट तपासणी',
+        attentionTitle: 'अटेन्शन चेक',
+        attentionDesc: 'सर्व सक्रिय विद्यार्थी व कर्मचाऱ्यांना पॉप-अप पाठवा आणि प्रतिसाद रिसेट करा.',
+        btnTriggerCheck: 'आता चेक पाठवा',
+        checksSentLabel: 'नॉन्स:',
+        respondedCountLabel: 'प्रतिसाद:',
+        statTotalPresent: 'एकूण उपस्थित',
+        statBreakdown: 'विद्यार्थी विरुद्ध कर्मचारी',
+        statVerified: 'किमान मर्यादा पूर्ण (>= %)',
+        statProxyAlerts: 'प्रॉक्सी फ्लॅग',
+        tableTitle: 'थेट हजेरी नोंदवही',
+        tableSubtitle: 'प्रकार, स्थिती किंवा आयडी/ईमेलनुसार फिल्टर करा',
+        filterAllTypes: 'सर्व',
+        filterAll: 'सर्व स्थिती',
+        filterVerified: 'पडताळणी झाली',
+        filterPending: 'प्रलंबित',
+        filterFlagged: 'प्रॉक्सी संशयित',
+        btnImportRoster: 'CSV आयात',
+        btnExportCsv: 'CSV निर्यात',
+        colType: 'प्रकार',
+        colRoll: 'आयडी',
+        colParticipant: 'नाव व ईमेल',
+        colUnit: 'शाखा / विभाग',
+        colDuration: 'सक्रिय मि. / %',
+        colPinStatus: 'PIN',
+        colCheckin: 'अटेन्शन',
+        colProxy: 'प्रॉक्सी फ्लॅग',
+        studentConnected: 'सत्रात सामील',
+        labelHost: 'होस्ट:',
+        activeTimerLabel: 'सक्रिय वेळ',
+        progressLabel: 'किमान मर्यादेकडे प्रगती',
+        verifyTitle: 'PIN व QR पडताळणी',
+        verifySubtitle: 'होस्ट स्क्रीनवरील ६-अंकी PIN टाका किंवा QR स्कॅन सिम्युलेट करा.',
+        btnVerifyPin: 'PIN तपासा',
+        btnSimulateQr: 'QR स्कॅन सिम्युलेट',
+        personalSummaryTitle: 'हजेरी सारांश',
+        summaryJoined: 'प्रवेश',
+        summaryActive: 'सक्रिय',
+        summaryPin: 'PIN',
+        summaryAttention: 'अटेन्शन',
+        modalCheckTitle: 'थेट अटेन्शन चेक',
+        modalCheckDesc: 'तुम्ही सक्रिय असल्याचे निश्चित करण्यासाठी खाली क्लिक करा.',
+        btnConfirmPresent: 'मी हजर आहे',
+        rosterModalTitle: 'CSV यादी आयात करा',
+        rosterModalDesc: 'फॉरमॅट: member_type, code_id, name, email, unit',
+        btnSampleCsv: 'नमुना CSV टेम्पलेट डाउनलोड करा',
+        btnAddToRoster: 'सदस्य जोडा',
+        btnGithubGuide: 'GitHub',
+        githubModalTitle: 'GitHub Pages प्रकाशन (rohan3gadkari)',
+        githubModalDesc: 'रिपॉझिटरीच्या मुख्य फोल्डरमध्ये या फाइलचे नाव index.html ठेवा आणि GitHub Pages सुरू करा.',
+        btnCopyReadme: 'README कॉपी करा',
+        searchPlaceholder: 'नाव, आयडी, विभाग, ईमेल शोधा...'
+      }
+    };
+
+    const ALLOWED_DOMAINS = ['bmit.ac.in', 'college.edu', 'company.com'];
+    const STORAGE_SESSION = 'smartattend_session_v3';
+    const STORAGE_RECORDS = 'smartattend_records_v3';
+    const STORAGE_DEVICE = 'smartattend_device_id_v3';
+
+    let deviceId = localStorage.getItem(STORAGE_DEVICE);
+    if (!deviceId) {
+      deviceId = 'dev_' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
+      localStorage.setItem(STORAGE_DEVICE, deviceId);
+    }
+
+    let currentLang = 'en';
+    let selectedLoginRole = 'host';
+    let currentUser = null;
+    let tokenSecondsLeft = 30;
+    let hostElapsedSeconds = 0;
+    let studentElapsedSeconds = 0;
+    let lastSeenAttentionNonce = 0;
+    let attentionOpenedAt = null;
+    let attentionTimerId = null;
+
+    function generatePin() {
+      return String(Math.floor(100000 + Math.random() * 900000));
+    }
+
+    const defaultSession = {
+      title: 'Hybrid Lecture & Team Standup',
+      hostName: 'Prof. Kulkarni',
+      durationMin: 60,
+      minThreshold: 75,
+      isLive: true,
+      currentPin: generatePin(),
+      attentionNonce: 0
+    };
+
+    const defaultRecords = [
+      { id: 'MECH-301', memberType: 'student', codeId: 'MECH-301', name: 'Aarav Patil', email: 'aarav.p@bmit.ac.in', unit: 'T.Y. Mechanical', deviceId: 'dev_seed1', joinTime: '10:02 AM', activeMin: 48, pinVerified: true, attentionAckedNonce: 0, attentionText: 'Acked (2.4s)', proxyFlag: false },
+      { id: 'EMP-104', memberType: 'employee', codeId: 'EMP-104', name: 'Sneha Joshi', email: 'sneha.j@company.com', unit: 'Platform Engineering', deviceId: 'dev_seed2', joinTime: '10:03 AM', activeMin: 50, pinVerified: true, attentionAckedNonce: 0, attentionText: 'Acked (1.8s)', proxyFlag: false },
+      { id: 'EMP-109', memberType: 'employee', codeId: 'EMP-109', name: 'Rohan Kulkarni', email: 'rohan.k@company.com', unit: 'HR Operations', deviceId: 'dev_seed1', joinTime: '10:06 AM', activeMin: 30, pinVerified: false, attentionAckedNonce: -1, attentionText: 'Pending', proxyFlag: true }
+    ];
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    let sessionState = loadJSON(STORAGE_SESSION, defaultSession);
+    let records = loadJSON(STORAGE_RECORDS, defaultRecords);
+
+    function persistSession() {
+      try { localStorage.setItem(STORAGE_SESSION, JSON.stringify(sessionState)); } catch {}
+    }
+
+    function persistRecords() {
+      try { localStorage.setItem(STORAGE_RECORDS, JSON.stringify(records)); } catch {}
+    }
+
+    // Cross-tab real-time sync
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_SESSION && e.newValue) {
+        try {
+          sessionState = JSON.parse(e.newValue);
+          syncSessionUI();
+          renderQR();
+          if (currentUser && currentUser.role !== 'host' && sessionState.attentionNonce > lastSeenAttentionNonce) {
+            lastSeenAttentionNonce = sessionState.attentionNonce;
+            openAttentionModal();
+          }
+        } catch {}
+      }
+      if (e.key === STORAGE_RECORDS && e.newValue) {
+        try {
+          records = JSON.parse(e.newValue);
+          renderStats();
+          renderTable();
+          updateStudentSummary();
+          syncSessionUI();
+        } catch {}
+      }
+    });
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const palette = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300 ${palette[type] || palette.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 250);
+      }, 3000);
+    }
+
+    // ==============================
+    // Bilingual Toggle
+    // ==============================
+    window.setLanguage = function (lang) {
+      currentLang = lang;
+      const dict = i18n[lang];
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+      document.getElementById('search-input').placeholder = dict.searchPlaceholder;
+      document.getElementById('lang-en-btn').className = lang === 'en'
+        ? 'px-2.5 py-1 rounded-md text-xs font-semibold transition-all bg-white text-indigo-700 shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-xs font-semibold transition-all text-slate-600 hover:text-slate-900';
+      document.getElementById('lang-mr-btn').className = lang === 'mr'
+        ? 'px-2.5 py-1 rounded-md text-xs font-semibold transition-all bg-white text-indigo-700 shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-xs font-semibold transition-all text-slate-600 hover:text-slate-900';
+      updateRoleFields();
+      syncSessionUI();
+      renderStats();
+      renderTable();
+      updateStudentSummary();
+    };
+
+    function updateRoleFields() {
+      const dict = i18n[currentLang];
+      const codeLabel = document.getElementById('login-code-label');
+      const unitLabel = document.getElementById('login-unit-label');
+      const rollInput = document.getElementById('login-roll');
+      const unitInput = document.getElementById('login-unit');
+      if (selectedLoginRole === 'employee') {
+        codeLabel.textContent = dict.labelEmpId;
+        unitLabel.textContent = dict.labelDepartment;
+        rollInput.placeholder = 'e.g. EMP-204';
+        unitInput.placeholder = 'e.g. Engineering / HR';
+      } else {
+        codeLabel.textContent = dict.labelRollNo;
+        unitLabel.textContent = dict.labelBranchYear;
+        rollInput.placeholder = 'e.g. MECH-305';
+        unitInput.placeholder = 'e.g. T.Y. Mechanical';
+      }
+    }
+
+    // ==============================
+    // Auth & Role Selection
+    // ==============================
+    window.selectLoginRole = function (role) {
+      selectedLoginRole = role;
+      const base = 'py-2.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5';
+      const inactive = `${base} text-slate-600 hover:text-slate-900`;
+      document.getElementById('login-role-host').className = role === 'host' ? `${base} bg-indigo-600 text-white shadow-sm` : inactive;
+      document.getElementById('login-role-student').className = role === 'student' ? `${base} bg-emerald-600 text-white shadow-sm` : inactive;
+      document.getElementById('login-role-employee').className = role === 'employee' ? `${base} bg-violet-600 text-white shadow-sm` : inactive;
+
+      const extraFields = document.getElementById('login-participant-fields');
+      if (role === 'host') {
+        extraFields.classList.add('hidden');
+        extraFields.classList.remove('grid');
+      } else {
+        extraFields.classList.remove('hidden');
+        extraFields.classList.add('grid');
+        updateRoleFields();
+      }
+    };
+
+    window.quickDemoLogin = function (role) {
+      if (role === 'host') {
+        completeLogin({ name: 'Prof. Kulkarni', email: 'host@bmit.ac.in', role: 'host', codeId: 'FAC-01', unit: 'Faculty / HR' });
+      } else if (role === 'student') {
+        completeLogin({ name: 'Aarav Patil', email: 'aarav.p@bmit.ac.in', role: 'student', codeId: 'MECH-301', unit: 'T.Y. Mechanical' });
+      } else {
+        completeLogin({ name: 'Sneha Joshi', email: 'sneha.j@company.com', role: 'employee', codeId: 'EMP-104', unit: 'Platform Engineering' });
+      }
+    };
+
+    window.handleEmailLogin = function (e) {
+      e.preventDefault();
+      const name = document.getElementById('login-name').value.trim();
+      const email = document.getElementById('login-email').value.trim().toLowerCase();
+      const domain = email.split('@')[1] || '';
+      if (!ALLOWED_DOMAINS.includes(domain)) {
+        showToast(
+          currentLang === 'en'
+            ? 'Use @bmit.ac.in, @college.edu, or @company.com'
+            : 'कृपया @bmit.ac.in, @college.edu किंवा @company.com ईमेल वापरा.',
+          'error'
+        );
+        return;
+      }
+      const fallbackCode = (selectedLoginRole === 'employee' ? 'EMP-' : 'STU-') + Math.floor(100 + Math.random() * 899);
+      const codeId = document.getElementById('login-roll').value.trim() || fallbackCode;
+      const unit = document.getElementById('login-unit').value.trim() || (selectedLoginRole === 'employee' ? 'General Dept' : 'General Batch');
+      completeLogin({ name, email, role: selectedLoginRole, codeId, unit });
+    };
+
+    function completeLogin(user) {
+      currentUser = user;
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('header-user-area').classList.remove('hidden');
+      document.getElementById('header-user-area').classList.add('flex');
+      document.getElementById('header-user-email').textContent = user.email;
+
+      const badge = document.getElementById('header-role-badge');
+      badge.textContent = user.role.toUpperCase();
+      badge.className = user.role === 'host'
+        ? 'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-indigo-600 text-white'
+        : user.role === 'employee'
+          ? 'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-violet-600 text-white'
+          : 'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-600 text-white';
+
+      if (user.role === 'host') {
+        sessionState.hostName = user.name;
+        persistSession();
+        document.getElementById('view-host').classList.remove('hidden');
+        document.getElementById('view-student').classList.add('hidden');
+        renderQR();
+        renderStats();
+        renderTable();
+      } else {
+        document.getElementById('view-host').classList.add('hidden');
+        document.getElementById('view-student').classList.remove('hidden');
+
+        const pill = document.getElementById('participant-type-pill');
+        const label = user.role === 'employee' ? i18n[currentLang].roleEmployee : i18n[currentLang].roleStudent;
+        pill.textContent = `${label} • ${user.codeId}`;
+        pill.className = user.role === 'employee'
+          ? 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 text-violet-700 border border-violet-200'
+          : 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200';
+        document.getElementById('participant-unit-display').textContent = `• ${user.unit}`;
+
+        const proxyFlag = records.some((r) => r.deviceId === deviceId && r.codeId !== user.codeId);
+        let rec = records.find((r) => r.codeId === user.codeId || r.email === user.email);
+        if (!rec) {
+          rec = {
+            id: user.codeId,
+            memberType: user.role,
+            codeId: user.codeId,
+            name: user.name,
+            email: user.email,
+            unit: user.unit,
+            deviceId,
+            joinTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            activeMin: 1,
+            pinVerified: false,
+            attentionAckedNonce: -1,
+            attentionText: 'Pending',
+            proxyFlag
+          };
+          records.unshift(rec);
+        } else {
+          rec.deviceId = deviceId;
+          rec.proxyFlag = rec.proxyFlag || proxyFlag;
+        }
+        persistRecords();
+        lastSeenAttentionNonce = sessionState.attentionNonce;
+        studentElapsedSeconds = Math.max(60, (rec.activeMin || 1) * 60);
+        updateStudentSummary();
+        if (proxyFlag) {
+          showToast(
+            currentLang === 'en' ? 'Proxy flag: device already used by another ID.' : 'प्रॉक्सी फ्लॅग: हे डिव्हाइस दुसऱ्या आयडीने वापरले आहे.',
+            'warning'
+          );
+        }
+      }
+      syncSessionUI();
+    }
+
+    window.handleLogout = function () {
+      currentUser = null;
+      document.getElementById('view-login').classList.remove('hidden');
+      document.getElementById('view-host').classList.add('hidden');
+      document.getElementById('view-student').classList.add('hidden');
+      document.getElementById('header-user-area').classList.add('hidden');
+      document.getElementById('header-user-area').classList.remove('flex');
+    };
+
+    // ==============================
+    // Session, QR/PIN & Attention Check
+    // ==============================
+    function syncSessionUI() {
+      document.getElementById('session-name-input').value = sessionState.title;
+      document.getElementById('planned-mins-input').value = sessionState.durationMin;
+      document.getElementById('threshold-input').value = sessionState.minThreshold;
+      document.getElementById('host-pin-display').textContent = sessionState.currentPin;
+      document.getElementById('checks-sent-count').textContent = sessionState.attentionNonce;
+      document.getElementById('student-session-title').textContent = sessionState.title;
+      document.getElementById('student-session-host').textContent = sessionState.hostName;
+
+      const statusPill = document.getElementById('live-status-pill');
+      const statusText = document.getElementById('live-status-text');
+      if (sessionState.isLive) {
+        statusPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        statusText.textContent = i18n[currentLang].statusLive;
+      } else {
+        statusPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+        statusText.textContent = i18n[currentLang].statusEnded;
+      }
+
+      const acked = sessionState.attentionNonce > 0
+        ? records.filter((r) => r.attentionAckedNonce === sessionState.attentionNonce).length
+        : 0;
+      document.getElementById('checks-responded-count').textContent = `${acked} / ${records.length}`;
+    }
+
+    window.saveSessionConfig = function () {
+      sessionState.title = document.getElementById('session-name-input').value.trim() || defaultSession.title;
+      sessionState.durationMin = Math.max(5, Number(document.getElementById('planned-mins-input').value) || 60);
+      sessionState.minThreshold = Math.min(100, Math.max(10, Number(document.getElementById('threshold-input').value) || 75));
+      sessionState.isLive = true;
+      persistSession();
+      syncSessionUI();
+      renderStats();
+      renderTable();
+      updateStudentSummary();
+      showToast(currentLang === 'en' ? 'Session settings saved.' : 'सत्र सेटिंग्ज जतन केल्या.', 'success');
+    };
+
+    window.toggleSessionLive = function () {
+      sessionState.isLive = !sessionState.isLive;
+      persistSession();
+      syncSessionUI();
+      showToast(sessionState.isLive ? 'Session LIVE' : 'Session ENDED', 'info');
+    };
+
+    function renderQR() {
+      const box = document.getElementById('qrcode');
+      box.innerHTML = '';
+      const payload = `SMARTATTEND|${sessionState.title}|PIN:${sessionState.currentPin}`;
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(box, { text: payload, width: 100, height: 100, colorDark: '#1e1b4b', colorLight: '#ffffff' });
+      } else {
+        box.innerHTML = `<span class="font-mono font-bold text-sm text-indigo-700">${sessionState.currentPin}</span>`;
+      }
+    }
+
+    window.rotateToken = function (notify = false) {
+      sessionState.currentPin = generatePin();
+      tokenSecondsLeft = 30;
+      persistSession();
+      syncSessionUI();
+      renderQR();
+      document.getElementById('token-countdown-text').textContent = '30s';
+      document.getElementById('token-progress-bar').style.width = '100%';
+      if (notify) showToast(currentLang === 'en' ? 'PIN & QR rotated.' : 'नवीन PIN व QR तयार झाला.', 'info');
+    };
+
+    window.triggerAttentionCheck = function () {
+      sessionState.attentionNonce += 1;
+      records.forEach((r) => {
+        if (r.attentionAckedNonce !== sessionState.attentionNonce) {
+          r.attentionText = 'Pending';
+        }
+      });
+      persistRecords();
+      persistSession();
+      syncSessionUI();
+      renderTable();
+      showToast(currentLang === 'en' ? 'Attention check triggered.' : 'अटेन्शन चेक पाठवला.', 'success');
+    };
+
+    function openAttentionModal() {
+      const modal = document.getElementById('attention-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      attentionOpenedAt = Date.now();
+      clearInterval(attentionTimerId);
+      attentionTimerId = setInterval(() => {
+        document.getElementById('modal-response-timer').textContent = `${((Date.now() - attentionOpenedAt) / 1000).toFixed(1)}s`;
+      }, 100);
+    }
+
+    window.confirmAttentionCheck = function () {
+      const modal = document.getElementById('attention-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      clearInterval(attentionTimerId);
+      const elapsed = attentionOpenedAt ? ((Date.now() - attentionOpenedAt) / 1000).toFixed(1) : '1.0';
+      const me = records.find((r) => r.codeId === currentUser?.codeId);
+      if (me) {
+        me.attentionAckedNonce = sessionState.attentionNonce;
+        me.attentionText = `Acked (${elapsed}s)`;
+        persistRecords();
+        updateStudentSummary();
+        renderStats();
+        renderTable();
+        syncSessionUI();
+      }
+      showToast(currentLang === 'en' ? `Presence confirmed in ${elapsed}s` : `${elapsed} सेकंदांत हजेरी नोंदवली`, 'success');
+    };
+
+    // ==============================
+    // Participant Verification
+    // ==============================
+    window.verifyStudentPin = function () {
+      const entered = document.getElementById('student-pin-input').value.trim();
+      const fb = document.getElementById('student-pin-feedback');
+      if (entered === sessionState.currentPin) {
+        const me = records.find((r) => r.codeId === currentUser?.codeId);
+        if (me) {
+          me.pinVerified = true;
+          persistRecords();
+          updateStudentSummary();
+          renderStats();
+          renderTable();
+        }
+        fb.textContent = currentLang === 'en' ? 'PIN verified.' : 'PIN पडताळणी यशस्वी.';
+        fb.className = 'text-xs font-bold mt-2 text-emerald-600';
+        showToast(currentLang === 'en' ? 'Attendance verified!' : 'हजेरी पडताळली गेली!', 'success');
+      } else {
+        fb.textContent = currentLang === 'en' ? 'Invalid or expired PIN.' : 'चुकीचा किंवा कालबाह्य PIN.';
+        fb.className = 'text-xs font-bold mt-2 text-rose-600';
+        showToast(currentLang === 'en' ? 'PIN mismatch.' : 'PIN जुळला नाही.', 'error');
+      }
+    };
+
+    window.simulateQrScan = function () {
+      document.getElementById('student-pin-input').value = sessionState.currentPin;
+      window.verifyStudentPin();
+    };
+
+    function updateStudentSummary() {
+      if (!currentUser || currentUser.role === 'host') return;
+      const me = records.find((r) => r.codeId === currentUser.codeId);
+      if (!me) return;
+      document.getElementById('summary-joined-at').textContent = me.joinTime;
+      document.getElementById('summary-active-mins').textContent = `${me.activeMin}m`;
+
+      const pinEl = document.getElementById('summary-pin-status');
+      pinEl.textContent = me.pinVerified ? 'Verified' : 'Pending';
+      pinEl.className = me.pinVerified ? 'text-xs font-bold text-emerald-600 mt-1' : 'text-xs font-bold text-amber-600 mt-1';
+
+      const attEl = document.getElementById('summary-attention-status');
+      const acked = me.attentionAckedNonce === sessionState.attentionNonce && sessionState.attentionNonce > 0;
+      attEl.textContent = acked ? me.attentionText : 'Pending';
+      attEl.className = acked ? 'text-xs font-bold text-emerald-600 mt-1' : 'text-xs font-bold text-slate-500 mt-1';
+
+      const pct = Math.min(100, Math.round((me.activeMin / (sessionState.durationMin || 60)) * 100));
+      document.getElementById('student-threshold-pct').textContent = `${pct}% / ${sessionState.minThreshold}%`;
+      document.getElementById('student-progress-bar').style.width = `${Math.max(4, pct)}%`;
+    }
+
+    // ==============================
+    // KPIs, Table, Roster Import & CSV Export
+    // ==============================
+    function renderStats() {
+      const students = records.filter((r) => r.memberType === 'student').length;
+      const employees = records.filter((r) => r.memberType === 'employee').length;
+      const thresholdPass = records.filter((r) => {
+        const pct = Math.round((r.activeMin / (sessionState.durationMin || 60)) * 100);
+        return pct >= sessionState.minThreshold;
+      }).length;
+      const flags = records.filter((r) => r.proxyFlag).length;
+
+      document.getElementById('stat-total').textContent = records.length;
+      document.getElementById('stat-breakdown').textContent = `${students} vs ${employees}`;
+      document.getElementById('stat-verified').textContent = thresholdPass;
+      document.getElementById('stat-alerts').textContent = flags;
+    }
+
+    window.renderTable = function () {
+      const tbody = document.getElementById('attendance-table-body');
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const typeFilter = document.getElementById('type-filter').value;
+      const statusFilter = document.getElementById('status-filter').value;
+
+      const filtered = records.filter((r) => {
+        const matchQ = !q
+          || r.name.toLowerCase().includes(q)
+          || r.codeId.toLowerCase().includes(q)
+          || r.email.toLowerCase().includes(q)
+          || (r.unit || '').toLowerCase().includes(q);
+        const matchType = typeFilter === 'all' || r.memberType === typeFilter;
+        const matchStatus = statusFilter === 'all'
+          || (statusFilter === 'Verified' && r.pinVerified && !r.proxyFlag)
+          || (statusFilter === 'Pending' && !r.pinVerified && !r.proxyFlag)
+          || (statusFilter === 'Flagged' && r.proxyFlag);
+        return matchQ && matchType && matchStatus;
+      });
+
+      tbody.innerHTML = filtered.length ? filtered.map((r) => {
+        const pct = Math.min(100, Math.round((r.activeMin / (sessionState.durationMin || 60)) * 100));
+        const typeBadge = r.memberType === 'employee'
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-violet-50 text-violet-700 border border-violet-200">${i18n[currentLang].roleEmployee}</span>`
+          : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">${i18n[currentLang].roleStudent}</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-5 py-3.5">${typeBadge}</td>
+            <td class="px-4 py-3.5 font-mono text-xs font-bold text-slate-700">${r.codeId}</td>
+            <td class="px-4 py-3.5">
+              <div class="font-semibold text-slate-900">${r.name}</div>
+              <div class="text-xs text-slate-500">${r.email}</div>
+            </td>
+            <td class="px-4 py-3.5 text-xs font-medium text-slate-600">${r.unit || '-'}</td>
+            <td class="px-4 py-3.5">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-slate-800 w-9">${r.activeMin}m</span>
+                <div class="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full ${pct >= sessionState.minThreshold ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${pct}%"></div>
+                </div>
+                <span class="text-[11px] font-mono text-slate-500">${pct}%</span>
+              </div>
+            </td>
+            <td class="px-4 py-3.5">
+              ${r.pinVerified
+                ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Verified</span>'
+                : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Pending</span>'}
+            </td>
+            <td class="px-4 py-3.5 text-xs font-medium ${r.attentionText.startsWith('Acked') ? 'text-emerald-700' : 'text-slate-500'}">${r.attentionText}</td>
+            <td class="px-5 py-3.5 text-right">
+              ${r.proxyFlag
+                ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200" title="${r.deviceId}">Flagged (${r.deviceId})</span>`
+                : `<span class="text-xs font-medium text-slate-400">Clean</span>`}
+            </td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="8" class="px-5 py-8 text-center text-sm text-slate-400">No matching records.</td></tr>';
+    };
+
+    window.exportCSV = function () {
+      const headers = ['member_type', 'code_id', 'name', 'email', 'unit', 'join_time', 'active_minutes', 'pin_verified', 'attention_status', 'proxy_flag', 'device_id'];
+      const rows = records.map((r) => [
+        r.memberType,
+        r.codeId,
+        `"${r.name.replace(/"/g, '""')}"`,
+        r.email,
+        `"${(r.unit || '').replace(/"/g, '""')}"`,
+        r.joinTime,
+        r.activeMin,
+        r.pinVerified,
+        `"${r.attentionText.replace(/"/g, '""')}"`,
+        r.proxyFlag,
+        r.deviceId
+      ].join(','));
+      const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `attendance_report_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(currentLang === 'en' ? 'CSV report exported.' : 'CSV अहवाल निर्यात झाला.', 'success');
+    };
+
+    window.downloadSampleRosterCSV = function () {
+      const sample = [
+        'member_type,code_id,name,email,unit',
+        'student,MECH-312,Omkar Shinde,omkar.s@bmit.ac.in,T.Y. Mechanical',
+        'employee,EMP-215,Neha Kale,neha.k@company.com,Engineering'
+      ].join('\n');
+      const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'sample_roster.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    window.openRosterModal = () => {
+      document.getElementById('roster-modal').classList.remove('hidden');
+      document.getElementById('roster-modal').classList.add('flex');
+    };
+    window.closeRosterModal = () => {
+      document.getElementById('roster-modal').classList.add('hidden');
+      document.getElementById('roster-modal').classList.remove('flex');
+    };
+    window.handleRosterFile = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => { document.getElementById('roster-csv-textarea').value = ev.target.result; };
+      reader.readAsText(file);
+    };
+    window.importRosterFromText = () => {
+      const raw = document.getElementById('roster-csv-textarea').value.trim();
+      if (!raw) return;
+      let added = 0;
+      raw.split(/\r?\n/).forEach((line) => {
+        const cols = line.split(',').map((s) => s.trim());
+        if (cols.length >= 4 && cols[0].toLowerCase() !== 'member_type' && cols[3].includes('@')) {
+          const memberType = cols[0].toLowerCase() === 'employee' ? 'employee' : 'student';
+          const codeId = cols[1];
+          const name = cols[2];
+          const email = cols[3];
+          const unit = cols[4] || (memberType === 'employee' ? 'General Dept' : 'General Batch');
+          if (!records.some((r) => r.codeId === codeId)) {
+            records.push({
+              id: codeId,
+              memberType,
+              codeId,
+              name,
+              email,
+              unit,
+              deviceId: 'unjoined',
+              joinTime: '-',
+              activeMin: 0,
+              pinVerified: false,
+              attentionAckedNonce: -1,
+              attentionText: 'Not Joined',
+              proxyFlag: false
+            });
+            added++;
+          }
+        }
+      });
+      persistRecords();
+      renderStats();
+      renderTable();
+      syncSessionUI();
+      window.closeRosterModal();
+      showToast(currentLang === 'en' ? `Imported ${added} members.` : `${added} सदस्य आयात केले.`, 'success');
+    };
+
+    // ==============================
+    // GitHub Pages Helper
+    // ==============================
+    const README_TEMPLATE = `# SmartAttend — Online Meeting & Lecture Attendance System
+
+Bilingual (**English / मराठी**) single-file attendance web application for **Host / Faculty / HR**, **Student**, and **Employee** roles.
+
+## Features
+- 3-role institutional sign-in with domain checks
+- 30-second rotating 6-digit PIN & QR code verification
+- Live attention check pop-ups with response timers
+- Anti-proxy browser device fingerprint flagging
+- CSV roster import & attendance report export
+- Cross-tab real-time sync via \`localStorage\`
+
+## GitHub Pages Deployment
+1. Upload \`attendance_system.html\` as \`index.html\` to \`rohan3gadkari/smart-attendance\`.
+2. Go to **Settings > Pages**, select **Deploy from a branch** (\`main\` / \`/ (root)\`).
+3. Open \`https://rohan3gadkari.github.io/smart-attendance/\`.`;
+
+    window.openGithubModal = function () {
+      document.getElementById('github-readme-text').value = README_TEMPLATE;
+      const modal = document.getElementById('github-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeGithubModal = function () {
+      const modal = document.getElementById('github-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.copyReadmeTemplate = function () {
+      const ta = document.getElementById('github-readme-text');
+      ta.value = README_TEMPLATE;
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(currentLang === 'en' ? 'README copied to clipboard.' : 'README क्लिपबोर्डवर कॉपी झाला.', 'success');
+      } catch {
+        showToast('Copy failed.', 'error');
+      }
+    };
+
+    // ==============================
+    // Heartbeat Loop
+    // ==============================
+    function formatHMS(sec) {
+      return [Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60]
+        .map((n) => String(n).padStart(2, '0'))
+        .join(':');
+    }
+
+    function tick() {
+      if (!sessionState.isLive) return;
+      hostElapsedSeconds++;
+      document.getElementById('host-session-timer').textContent = formatHMS(hostElapsedSeconds);
+
+      tokenSecondsLeft--;
+      if (tokenSecondsLeft <= 0) {
+        if (!currentUser || currentUser.role === 'host') {
+          window.rotateToken(false);
+        } else {
+          tokenSecondsLeft = 30;
+        }
+      } else {
+        document.getElementById('token-countdown-text').textContent = `${tokenSecondsLeft}s`;
+        document.getElementById('token-progress-bar').style.width = `${(tokenSecondsLeft / 30) * 100}%`;
+      }
+
+      if (currentUser && currentUser.role !== 'host') {
+        studentElapsedSeconds++;
+        document.getElementById('student-timer-display').textContent = formatHMS(studentElapsedSeconds);
+        const mins = Math.max(1, Math.floor(studentElapsedSeconds / 60));
+        const me = records.find((r) => r.codeId === currentUser.codeId);
+        if (me && me.activeMin !== mins) {
+          me.activeMin = mins;
+          persistRecords();
+          updateStudentSummary();
+        }
+      }
+    }
+
+    window.onload = function () {
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+      syncSessionUI();
+      renderQR();
+      setInterval(tick, 1000);
+    };
+  </script>
+</body>
+</html>
