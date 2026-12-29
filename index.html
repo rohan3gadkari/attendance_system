@@ -101,6 +101,11 @@
 
       <!-- Main Navigation Tabs -->
       <nav class="flex gap-1.5 sm:gap-2 pb-3 overflow-x-auto no-scrollbar" aria-label="Tabs">
+        <button data-tab="host" class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all bg-indigo-600 text-white shadow-sm shadow-indigo-500/25">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+          </svg>
+          <span>Create Attendance Session</span>
         </button>
         <button data-tab="checkin" class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -162,7 +167,7 @@
             Host Login / Register
           </button>
           <button id="host-guard-switch-checkin-btn" type="button" class="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm font-semibold transition">
-            Go to Check-In
+            Student / Employee Login &amp; Check-In
           </button>
         </div>
       </div>
@@ -819,6 +824,33 @@
 
         // Host tab RBAC
         const isHost = currentUser && currentUser.role === 'host';
+        const isMember = currentUser && currentUser.role === 'member';
+
+        // Role-scoped tab visibility:
+        // - Host: Create Attendance Session + Live Dashboard
+        // - Student / Employee: ONLY Student / Employee Check-In
+        // - Logged out (Guest): Check-In (and Host gate if clicked)
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const tab = btn.dataset.tab;
+          if (isHost) {
+            btn.classList.toggle('hidden', tab === 'checkin');
+          } else if (isMember) {
+            btn.classList.toggle('hidden', tab !== 'checkin');
+          } else {
+            btn.classList.remove('hidden');
+          }
+        });
+
+        const activeTabBtn = document.querySelector('.tab-btn:not(.hidden)');
+        const currentVisibleTab = [...document.querySelectorAll('.tab-panel')].find((p) => !p.classList.contains('hidden'))?.id?.replace('panel-', '');
+        if (isHost && currentVisibleTab === 'checkin') {
+          switchTab('host');
+        } else if (isMember && currentVisibleTab !== 'checkin') {
+          switchTab('checkin');
+        } else if (!currentVisibleTab && activeTabBtn) {
+          switchTab(activeTabBtn.dataset.tab);
+        }
+
         if (isHost) {
           hostGuard.classList.add('hidden');
           hostLeft.classList.remove('hidden');
@@ -868,7 +900,13 @@
       document.getElementById('gate-login-btn').addEventListener('click', () => openAuthModal('login'));
       document.getElementById('gate-register-btn').addEventListener('click', () => openAuthModal('register'));
       document.getElementById('host-guard-signin-btn').addEventListener('click', () => openAuthModal('login'));
-      document.getElementById('host-guard-switch-checkin-btn').addEventListener('click', () => switchTab('checkin'));
+      document.getElementById('host-guard-switch-checkin-btn').addEventListener('click', () => {
+        if (currentUser && currentUser.role === 'member') {
+          switchTab('checkin');
+        } else {
+          openAuthModal('login');
+        }
+      });
       document.getElementById('auth-close-btn').addEventListener('click', closeAuthModal);
       document.getElementById('auth-mode-login').addEventListener('click', () => setAuthMode('login'));
       document.getElementById('auth-mode-register').addEventListener('click', () => setAuthMode('register'));
@@ -1620,7 +1658,10 @@
           document.getElementById('checkin-session-id').value = urlSessionId.toUpperCase();
           updateCheckinSessionPreview(urlSessionId.toUpperCase());
           switchTab('checkin');
+        } else if (currentUser && currentUser.role === 'member') {
+          switchTab('checkin');
         } else {
+          switchTab('host');
           const active = getActiveSession();
           if (active) {
             activeSessionId = active.sessionId;
